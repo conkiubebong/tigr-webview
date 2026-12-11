@@ -1,0 +1,10 @@
+{
+  "name": "tigr-webview",
+  "description": "Embed a webview (WebView2 on Windows, WKWebView on macOS) into a native window from Tigr.",
+  "latest": "",
+  "versions": {},
+  "imports": [
+    "webview"
+  ],
+  "verified_targets": []
+}
