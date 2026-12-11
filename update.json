@@ -1,12 +1,19 @@
 {
-  "name": "tigr-webview",
-  "description": "Embed a webview (WebView2 on Windows, WKWebView on macOS) into a native window from Tigr.",
-  "latest": "",
-  "versions": {},
-  "imports": [
-    "webview"
-  ],
-  "verified_targets": [],
-  "upstream": "https://github.com/tauri-apps/wry",
-  "upstream_license": "MIT OR Apache-2.0"
+    "name":  "tigr-webview",
+    "description":  "Embed a webview (WebView2 on Windows, WKWebView on macOS) into a native window from Tigr.",
+    "latest":  "v0.1.0",
+    "versions":  {
+                     "v0.1.0":  {
+                                    "url":  "https://github.com/conkiubebong/tigr-webview/releases/download/v0.1.0/tigr-webview-v0.1.0.zip",
+                                    "sha256":  "16d87e5199d556f216577bfa6cd076242a4c76b5f1417fb07220820df3b14d97"
+                                }
+                 },
+    "imports":  [
+                    "webview"
+                ],
+    "verified_targets":  [
+
+                         ],
+    "upstream":  "https://github.com/tauri-apps/wry",
+    "upstream_license":  "MIT OR Apache-2.0"
 }
