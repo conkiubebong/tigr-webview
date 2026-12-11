@@ -6,5 +6,7 @@
   "imports": [
     "webview"
   ],
-  "verified_targets": []
+  "verified_targets": [],
+  "upstream": "https://github.com/tauri-apps/wry",
+  "upstream_license": "MIT OR Apache-2.0"
 }

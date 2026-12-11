@@ -1,5 +1,8 @@
 work/
 planning/
+out/
 __tgcache__/
+modules/
+tigr.modules.lock
 *.exe
 *.zip

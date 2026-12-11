@@ -1,0 +1,136 @@
+"""Tests for tigr-webview.
+
+Run through tests/run_tests.ps1.  Accepts --no-launch to skip tests that
+actually open a browser window (useful in headless CI environments).
+
+Pass the scratch directory as the first argument:
+    test_webview.exe <scratch_dir> [--no-launch]
+"""
+
+import sys
+import webview
+from webview._win import wv_find_browser, wv_is_full_html, wv_file_url, wv_write_temp_html, wv_open, wv_wait, wv_close, WvOpenResult
+from win32.path import temp_dir, join
+from win32.file import exists, remove_file
+
+failures: int = 0
+checks: int = 0
+
+
+def check(ok: bool, what: str) -> None:
+    global failures
+    global checks
+    checks += 1
+    if not ok:
+        failures += 1
+        print("FAIL " + what)
+
+
+def main() -> None:
+    global failures
+    global checks
+
+    scratch: str = sys.argv[1] if len(sys.argv) > 1 else ""
+    no_launch: bool = False
+    for i in range(len(sys.argv)):
+        if sys.argv[i] == "--no-launch":
+            no_launch = True
+
+    # --- helper functions ---
+
+    check(not wv_is_full_html(""), "wv_is_full_html empty")
+    check(not wv_is_full_html("<p>hello</p>"), "wv_is_full_html fragment")
+    check(wv_is_full_html("<!DOCTYPE html><html>"), "wv_is_full_html full DOCTYPE")
+    check(wv_is_full_html("<html><head>"), "wv_is_full_html full <html>")
+    check(wv_is_full_html("<HTML>"), "wv_is_full_html full <HTML> uppercase")
+    check(not wv_is_full_html("hello world"), "wv_is_full_html plain text")
+
+    check(wv_file_url("C:\\Users\\user\\file.html") == "file:///C:/Users/user/file.html",
+          "wv_file_url backslash to forward slash")
+    check(wv_file_url("C:/a/b") == "file:///C:/a/b", "wv_file_url forward slashes unchanged")
+
+    # --- browser detection ---
+
+    browser_path: str = wv_find_browser()
+    # wv_find_browser must return a string (empty on a machine without Edge/Chrome)
+    check(browser_path == "" or exists(browser_path), "wv_find_browser returns valid path or empty")
+    if browser_path != "":
+        print("browser: " + browser_path)
+
+    # --- temp HTML writing ---
+
+    td: str = temp_dir()
+    check(td != "", "temp_dir not empty")
+
+    result1: str = wv_write_temp_html("<p>hello</p>", "Test")
+    check(result1 != "" and exists(result1), "wv_write_temp_html creates file")
+    if result1 != "":
+        remove_file(result1)
+
+    result2: str = wv_write_temp_html("<!DOCTYPE html><html><head></head><body>full</body></html>", "Full")
+    check(result2 != "" and exists(result2), "wv_write_temp_html full html doc")
+    if result2 != "":
+        remove_file(result2)
+
+    # --- WebviewConfig defaults ---
+
+    cfg = webview.WebviewConfig()
+    check(cfg.url == "about:blank", "WebviewConfig default url")
+    check(cfg.html == "", "WebviewConfig default html")
+    check(cfg.width == 800, "WebviewConfig default width")
+    check(cfg.height == 600, "WebviewConfig default height")
+    check(cfg.title == "", "WebviewConfig default title")
+    check(not cfg.devtools, "WebviewConfig default devtools")
+
+    cfg2 = webview.WebviewConfig(url="https://example.com", width=1024, height=768,
+                                 title="Test", devtools=True)
+    check(cfg2.url == "https://example.com", "WebviewConfig url")
+    check(cfg2.width == 1024, "WebviewConfig width")
+    check(cfg2.height == 768, "WebviewConfig height")
+    check(cfg2.title == "Test", "WebviewConfig title")
+    check(cfg2.devtools, "WebviewConfig devtools")
+
+    # --- invalid handle handling ---
+
+    check(webview.webview_wait(0, 1) == -1, "webview_wait invalid handle")
+    check(webview.webview_wait(99999, 1) == -1, "webview_wait out-of-range handle")
+    check(webview.webview_poll_message(0, 0) == "", "webview_poll_message always empty")
+    webview.webview_destroy(0)   # must not crash
+    webview.webview_navigate(0, "https://x.com")  # must not crash
+    webview.webview_eval(0, "1+1")                # must not crash
+    webview.webview_set_html(0, "<p>x</p>")       # must not crash
+
+    # --- browser-launch tests (skipped with --no-launch) ---
+
+    if no_launch or browser_path == "":
+        if browser_path == "":
+            print("note: browser not found, skipping launch tests")
+        else:
+            print("note: --no-launch, skipping launch tests")
+    else:
+        # Open a simple HTML page and close it immediately.
+        h: int = webview.webview_create(0, webview.WebviewConfig(
+            html="<h1>tigr-webview test</h1><p>This window will close automatically.</p>",
+            width=640, height=480, title="tigr-webview test"))
+        check(h != 0, "webview_create html returns valid handle")
+        if h != 0:
+            # Give the browser a moment to start, then close it.
+            code: int = webview.webview_wait(h, 2000)
+            # Either the browser exited on its own (code >= 0) or we timed out (-1).
+            # Both are acceptable; we just check that the call returns.
+            check(code == -1 or code >= 0, "webview_wait returns int")
+            webview.webview_destroy(h)
+            # After destroy the handle must be invalid.
+            check(webview.webview_wait(h, 1) == -1,
+                  "webview_wait after destroy returns -1")
+
+    # --- summary ---
+
+    if failures == 0:
+        print("ok (" + str(checks) + " checks)")
+    else:
+        print(str(failures) + " of " + str(checks) + " checks FAILED")
+        sys.exit(1)
+
+
+main()

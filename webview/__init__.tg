@@ -1,0 +1,183 @@
+"""tigr-webview: open a web-content window from Tigr.
+
+The Windows backend spawns Microsoft Edge or Google Chrome in ``--app`` mode.
+Each call to ``webview_create`` produces an independent browser instance with
+its own profile, so ``webview_wait`` blocks reliably until the user closes
+the window.
+
+Usage::
+
+    import webview
+
+    cfg = webview.WebviewConfig(url="https://example.com", width=1024, height=768,
+                                title="My App")
+    h = webview.webview_create(0, cfg)   # hwnd ignored in this release
+    webview.webview_wait(h, 0)           # 0 = block until the window is closed
+    webview.webview_destroy(h)
+
+HTML content::
+
+    cfg = webview.WebviewConfig(html="<h1>Hello from Tigr!</h1>",
+                                width=800, height=600, title="Hello")
+    h = webview.webview_create(0, cfg)
+    webview.webview_wait(h, 0)
+    webview.webview_destroy(h)
+
+Limitations (browser-spawn backend)
+-------------------------------------
+- ``webview_navigate``, ``webview_eval``, ``webview_set_html`` and
+  ``webview_poll_message`` are silently ignored; configure everything through
+  ``WebviewConfig`` before calling ``webview_create``.
+- Parent-window embedding (``hwnd``) is not supported.
+- Requires Microsoft Edge (Windows 10 version 1803+) or Google Chrome.
+"""
+
+from webview._win import wv_open, wv_wait as _wv_wait, wv_close, WvOpenResult
+
+
+class WebviewConfig:
+    """Parameters for a new webview window.
+
+    Supply ``url`` or ``html`` (``html`` takes precedence when both are set).
+    ``hwnd`` passed to ``webview_create`` is currently ignored; the browser
+    creates and manages its own native window.
+    """
+
+    url: str
+    html: str
+    width: int
+    height: int
+    title: str
+    devtools: bool
+
+    def __init__(self, url: str = "about:blank", html: str = "",
+                 width: int = 800, height: int = 600,
+                 title: str = "", devtools: bool = False) -> None:
+        self.url = url
+        self.html = html
+        self.width = width
+        self.height = height
+        self.title = title
+        self.devtools = devtools
+
+
+# --- handle table -------------------------------------------------------
+# Each active webview is a slot in four parallel lists.  Handles are 1-based
+# indices so that 0 can serve as an "invalid" sentinel.
+
+class _Table:
+    proc: list[int]    # Win32 process handles
+    pid: list[int]     # process ids
+    ud: list[str]      # temp working-directory paths
+    live: list[bool]   # slot occupied
+
+    def __init__(self) -> None:
+        self.proc = []
+        self.pid = []
+        self.ud = []
+        self.live = []
+
+    def alloc(self, proc: int, pid: int, ud: str) -> int:
+        """Add a slot and return a 1-based handle."""
+        for i in range(len(self.live)):
+            if not self.live[i]:
+                self.proc[i] = proc
+                self.pid[i] = pid
+                self.ud[i] = ud
+                self.live[i] = True
+                return i + 1
+        self.proc.append(proc)
+        self.pid.append(pid)
+        self.ud.append(ud)
+        self.live.append(True)
+        return len(self.live)
+
+    def index(self, handle: int) -> int:
+        """Return the 0-based index for ``handle``, or -1 when invalid."""
+        i: int = handle - 1
+        if i < 0 or i >= len(self.live):
+            return -1
+        if not self.live[i]:
+            return -1
+        return i
+
+    def free(self, i: int) -> None:
+        """Mark a slot as unused."""
+        self.live[i] = False
+
+
+_T = _Table()
+
+
+# --- public API ---------------------------------------------------------
+
+def webview_create(hwnd: int, cfg: WebviewConfig) -> int:
+    """Open a webview window.
+
+    ``hwnd`` is accepted for API compatibility but ignored in this release.
+    Returns a handle > 0 on success, 0 when the browser executable cannot be
+    found or the launch fails.
+    """
+    r: WvOpenResult = wv_open(cfg.url, cfg.html, cfg.width, cfg.height,
+                              cfg.title, cfg.devtools)
+    if not r.ok:
+        return 0
+    return _T.alloc(r.proc_handle, r.pid, r.ud_path)
+
+
+def webview_navigate(handle: int, url: str) -> None:
+    """Navigate to a URL.
+
+    **Not supported** in the browser-spawn backend; the call is silently
+    ignored.  Set ``WebviewConfig.url`` before calling ``webview_create``.
+    """
+    pass
+
+
+def webview_eval(handle: int, script: str) -> None:
+    """Inject JavaScript into the webview.
+
+    **Not supported** in the browser-spawn backend; silently ignored.
+    """
+    pass
+
+
+def webview_set_html(handle: int, html: str) -> None:
+    """Replace the page with new HTML content.
+
+    **Not supported** after creation in the browser-spawn backend; silently
+    ignored.  Use ``WebviewConfig.html`` at creation time instead.
+    """
+    pass
+
+
+def webview_destroy(handle: int) -> None:
+    """Close the webview window and release all resources.
+
+    Safe to call more than once and on invalid handles.
+    """
+    i: int = _T.index(handle)
+    if i < 0:
+        return
+    wv_close(_T.proc[i], _T.ud[i])
+    _T.free(i)
+
+
+def webview_wait(handle: int, timeout_ms: int) -> int:
+    """Block until the user closes the webview window.
+
+    ``timeout_ms`` 0 means wait forever.  Returns the browser's exit code, or
+    -1 on timeout or when the handle is invalid.
+    """
+    i: int = _T.index(handle)
+    if i < 0:
+        return -1
+    return _wv_wait(_T.proc[i], timeout_ms)
+
+
+def webview_poll_message(handle: int, timeout_ms: int) -> str:
+    """Poll for a JavaScript ``window.ipc.postMessage`` payload.
+
+    Always returns "" in the browser-spawn backend (IPC is not supported).
+    """
+    return ""

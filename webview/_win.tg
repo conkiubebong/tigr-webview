@@ -1,0 +1,202 @@
+"""Windows backend for tigr-webview.
+
+Spawns Microsoft Edge or Google Chrome in ``--app`` mode.  Each call to
+``wv_open`` creates its own ``--user-data-dir`` so the browser always starts
+as a new instance and ``wv_wait`` reliably blocks until the user closes the
+window.  Requires ``tigr-win32``.
+
+Limitations
+-----------
+- Parent-window embedding (hwnd) is not supported; the browser owns its window.
+- ``webview_navigate``, ``webview_eval``, ``webview_set_html`` and
+  ``webview_poll_message`` are no-ops in this backend.
+- Requires Microsoft Edge (Windows 10 version 1803+) or Google Chrome.
+"""
+
+import mem
+from win32.text import utf8_of
+from win32.path import join, temp_dir
+from win32.file import exists, write_file, make_dirs, remove_tree
+from win32.process import get_env, spawn, CloseHandle, WaitForSingleObject, TerminateProcess, GetExitCodeProcess, STILL_ACTIVE
+
+# Sequence counter for unique temp-directory names.
+_wv_seq: list[int] = [0]
+
+
+class WvOpenResult:
+    """Returned by ``wv_open``; carries the process handle and cleanup path."""
+
+    proc_handle: int   # Win32 HANDLE to the browser process (0 = failed)
+    pid: int           # Process identifier
+    ud_path: str       # Temp directory used as --user-data-dir; delete on close
+    ok: bool           # True when the browser was spawned successfully
+
+    def __init__(self) -> None:
+        self.proc_handle = 0
+        self.pid = 0
+        self.ud_path = ""
+        self.ok = False
+
+
+def wv_find_browser() -> str:
+    """Return the path of Edge or Chrome, or '' when neither is found."""
+    pf86: str = get_env("ProgramFiles(x86)")
+    pf64: str = get_env("ProgramFiles")
+    local: str = get_env("LOCALAPPDATA")
+    # Microsoft Edge first (pre-installed on most Windows 10/11 systems).
+    candidates: list[str] = []
+    if pf86 != "":
+        candidates.append(join(pf86, "Microsoft\\Edge\\Application\\msedge.exe"))
+    if pf64 != "":
+        candidates.append(join(pf64, "Microsoft\\Edge\\Application\\msedge.exe"))
+    if local != "":
+        candidates.append(join(local, "Microsoft\\Edge\\Application\\msedge.exe"))
+    if pf64 != "":
+        candidates.append(join(pf64, "Google\\Chrome\\Application\\chrome.exe"))
+    if pf86 != "":
+        candidates.append(join(pf86, "Google\\Chrome\\Application\\chrome.exe"))
+    for path in candidates:
+        if exists(path):
+            return path
+    return ""
+
+
+def wv_is_full_html(html: str) -> bool:
+    """True when ``html`` looks like a complete document rather than a fragment."""
+    if len(html) < 2:
+        return False
+    if html[0] != "<":
+        return False
+    c1: str = html[1]
+    # Match <!DOCTYPE … or <html …
+    return c1 == "!" or c1 == "h" or c1 == "H"
+
+
+def wv_file_url(path: str) -> str:
+    """Convert a Windows path to a ``file:///`` URL with forward slashes."""
+    out: str = "file:///"
+    for ch in path:
+        if ch == "\\":
+            out = out + "/"
+        else:
+            out = out + ch
+    return out
+
+
+def wv_write_temp_html(html: str, title: str) -> str:
+    """Write an HTML fragment or document to a unique temp file.
+
+    Wraps a plain fragment in a full HTML document that includes ``title``
+    as the ``<title>`` element.  Returns the file path on success, "" on
+    failure.  The caller is responsible for deleting the file.
+    """
+    _wv_seq[0] = _wv_seq[0] + 1
+    td: str = temp_dir()
+    if td == "":
+        return ""
+    path: str = join(td, "tigr-wv-" + str(_wv_seq[0]) + ".html")
+    content: str = html
+    if not wv_is_full_html(html):
+        t: str = title
+        if t == "":
+            t = "tigr-webview"
+        content = ("<!DOCTYPE html><html><head>"
+            + "<meta charset=\"utf-8\">"
+            + "<title>" + t + "</title>"
+            + "</head><body>" + html + "</body></html>")
+    data: list[int] = utf8_of(content)
+    if write_file(path, data) != 0:
+        return ""
+    return path
+
+
+def wv_open(url: str, html: str, width: int, height: int, title: str, devtools: bool) -> WvOpenResult:
+    """Spawn Edge or Chrome in app mode.
+
+    When ``html`` is non-empty, it is written to a temp file inside a fresh
+    ``--user-data-dir`` and loaded via a ``file:///`` URL.  When ``url`` is
+    supplied, the user-data-dir is still created so the browser runs as a
+    separate instance and can be reliably waited on.
+
+    Returns a ``WvOpenResult``; check ``.ok`` before using ``.proc_handle``.
+    """
+    result = WvOpenResult()
+
+    browser: str = wv_find_browser()
+    if browser == "":
+        return result
+
+    _wv_seq[0] = _wv_seq[0] + 1
+    td: str = temp_dir()
+    if td == "":
+        return result
+
+    # Unique working directory: used as --user-data-dir.
+    ud: str = join(td, "tigr-wv-" + str(_wv_seq[0]))
+    if make_dirs(ud) != 0:
+        return result
+
+    target: str = url
+    if html != "":
+        page: str = join(ud, "page.html")
+        content: str = html
+        if not wv_is_full_html(html):
+            t: str = title
+            if t == "":
+                t = "tigr-webview"
+            content = ("<!DOCTYPE html><html><head>"
+                + "<meta charset=\"utf-8\">"
+                + "<title>" + t + "</title>"
+                + "</head><body>" + html + "</body></html>")
+        data: list[int] = utf8_of(content)
+        if write_file(page, data) != 0:
+            remove_tree(ud)
+            return result
+        target = wv_file_url(page)
+
+    # Build the browser command line.
+    args: list[str] = []
+    args.append("--app=" + target)
+    args.append("--window-size=" + str(width) + "," + str(height))
+    args.append("--user-data-dir=" + ud)
+    args.append("--no-first-run")
+    args.append("--disable-sync")
+    args.append("--disable-background-mode")
+    if devtools:
+        args.append("--auto-open-devtools-for-tabs")
+
+    child = spawn(browser, args, "", 0)
+    result.proc_handle = child.handle
+    result.pid = child.pid
+    result.ud_path = ud
+    result.ok = True
+    return result
+
+
+def wv_wait(proc_handle: int, timeout_ms: int) -> int:
+    """Wait for the browser process to exit.
+
+    ``timeout_ms`` 0 means wait forever.  Returns the process exit code, or
+    -1 on timeout or error.
+    """
+    ms: int = 4294967295
+    if timeout_ms > 0:
+        ms = timeout_ms
+    r: int = int(WaitForSingleObject(proc_handle, u32(ms)))
+    if r != 0:
+        return -1
+    code: list[u32] = [u32(0)]
+    GetExitCodeProcess(proc_handle, code)
+    return int(code[0])
+
+
+def wv_close(proc_handle: int, ud_path: str) -> None:
+    """Terminate the browser process and delete the temp working directory."""
+    if proc_handle != 0:
+        code: list[u32] = [u32(0)]
+        GetExitCodeProcess(proc_handle, code)
+        if int(code[0]) == STILL_ACTIVE:
+            TerminateProcess(proc_handle, u32(0))
+        CloseHandle(proc_handle)
+    if ud_path != "":
+        remove_tree(ud_path)
