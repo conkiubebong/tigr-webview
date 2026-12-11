@@ -1,113 +1,72 @@
 # tigr-webview
 
-Embed a web-content window into a Tigr application.
-
-**Windows**: spawns Microsoft Edge (or Google Chrome) in `--app` mode with an
-isolated profile.  Each call to `webview_create` launches a fresh browser
-instance, so `webview_wait` reliably blocks until the user closes the window.
-
-**macOS / Linux**: not yet implemented (stubs only).
+Embed a web-content window in a Tigr application. The Windows backend launches Microsoft Edge or Google Chrome in `--app` mode; each call to `webview_create` produces an independent browser instance.
 
 ## Install
 
-```sh
+```
 daomai install tigr-webview
 ```
 
-Requires Microsoft Edge (Windows 10 version 1803+) or Google Chrome.
+## Quick start
 
-## Import
-
-```python
-import webview
-```
-
-## Usage
-
-### Open a URL
-
-```python
+```tigr
 import webview
 
+# Open a URL in a webview window
 cfg = webview.WebviewConfig(url="https://example.com", width=1024, height=768,
                             title="My App")
 h = webview.webview_create(0, cfg)
 webview.webview_wait(h, 0)   # 0 = block until the user closes the window
 webview.webview_destroy(h)
-```
 
-### Open HTML content
-
-```python
-import webview
-
-html = "<h1>Hello from Tigr!</h1><p>Loaded from memory.</p>"
-cfg = webview.WebviewConfig(html=html, width=800, height=600, title="Hello")
+# Display inline HTML
+cfg = webview.WebviewConfig(html="<h1>Hello from Tigr!</h1>",
+                            width=800, height=600, title="Hello")
 h = webview.webview_create(0, cfg)
 webview.webview_wait(h, 0)
 webview.webview_destroy(h)
 ```
 
-### Non-blocking open
-
-```python
-import webview
-
-cfg = webview.WebviewConfig(url="https://example.com")
-h = webview.webview_create(0, cfg)
-# ... do other work ...
-code = webview.webview_wait(h, 5000)  # wait up to 5 seconds
-webview.webview_destroy(h)
-```
-
 ## API
 
+### `webview_create(hwnd: int, cfg: WebviewConfig) -> int`
+Open a webview window. `hwnd` is accepted for API compatibility but is currently ignored. Returns a handle > 0 on success, 0 when no supported browser is found.
+
+### `webview_wait(handle: int, timeout_ms: int) -> int`
+Block until the user closes the webview window. `timeout_ms` 0 means wait forever. Returns the browser exit code, or -1 on timeout or invalid handle.
+
+### `webview_destroy(handle: int) -> None`
+Close the webview window and release all resources. Safe to call on invalid handles.
+
+### `webview_navigate(handle: int, url: str) -> None`
+Navigate to a URL. Not supported in the browser-spawn backend; silently ignored.
+
+### `webview_eval(handle: int, script: str) -> None`
+Inject JavaScript. Not supported in the browser-spawn backend; silently ignored.
+
+### `webview_set_html(handle: int, html: str) -> None`
+Replace the page with new HTML. Not supported after creation; silently ignored.
+
+### `webview_poll_message(handle: int, timeout_ms: int) -> str`
+Poll for a JavaScript `window.ipc.postMessage` payload. Always returns `""` in the current backend.
+
 ### `WebviewConfig`
+Parameters for a new webview window.
+- `url: str` — URL to load (default `"about:blank"`)
+- `html: str` — inline HTML content (`html` takes precedence over `url` when both are set)
+- `width: int` — window width in pixels (default 800)
+- `height: int` — window height in pixels (default 600)
+- `title: str` — window title
+- `devtools: bool` — open developer tools (default False)
 
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `url` | `str` | `"about:blank"` | URL to open |
-| `html` | `str` | `""` | HTML content (takes precedence over `url`) |
-| `width` | `int` | `800` | Window width in pixels |
-| `height` | `int` | `600` | Window height in pixels |
-| `title` | `str` | `""` | Window title (shown as the page `<title>`) |
-| `devtools` | `bool` | `False` | Open the browser dev tools panel |
+## Platform support
 
-### Functions
+| Platform | Status |
+|----------|--------|
+| Windows x64 | ✅ |
+| Linux x64 | ❌ |
+| Android ARM64 | ❌ |
 
-| Function | Description |
-|---|---|
-| `webview_create(hwnd, cfg) -> int` | Open a webview; returns a handle > 0 or 0 on failure |
-| `webview_wait(handle, timeout_ms) -> int` | Wait for the window to close (0 = forever) |
-| `webview_destroy(handle)` | Close and clean up (safe to call twice) |
-| `webview_navigate(handle, url)` | _Not supported in this backend_ |
-| `webview_eval(handle, script)` | _Not supported in this backend_ |
-| `webview_set_html(handle, html)` | _Not supported in this backend_ |
-| `webview_poll_message(handle, ms) -> str` | _Not supported; always returns ""_ |
-
-## Limitations (browser-spawn backend)
-
-- **No IPC / JS injection**: `webview_navigate`, `webview_eval`,
-  `webview_set_html` and `webview_poll_message` are silently ignored.
-  Use `WebviewConfig.url` or `WebviewConfig.html` at creation time.
-- **No parent-window embedding**: the `hwnd` argument is accepted but ignored.
-  The browser creates and owns its window.
-- **Multi-process browsers**: the spawned process is the browser's main
-  process.  On some configurations Edge may hand off to a background
-  broker; `webview_wait` returns when that process exits, which is
-  typically when the last app-window is closed.
-
-## Origin
-
-Inspired by the [`wry`](https://github.com/tauri-apps/wry) crate (MIT or
-Apache-2.0).  The upstream license text is in `LICENSE-UPSTREAM`.  This
-module does not embed or link any upstream code; it drives the platform's
-browser executable directly.
-
-## Run tests
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tests\run_tests.ps1
-# Headless / CI (skip browser-launch tests):
-powershell -NoProfile -ExecutionPolicy Bypass -File tests\run_tests.ps1 -NoLaunch
-```
+## License
+MIT or Apache-2.0 — see LICENSE files.
