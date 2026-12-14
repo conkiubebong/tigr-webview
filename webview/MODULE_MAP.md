@@ -21,6 +21,7 @@ Distribution `tigr-webview` exposes `import webview`.
 | --- | --- |
 | `webview/__init__.tg` | Public API, handle table |
 | `webview/_win.tg` | Windows backend (spawn Edge/Chrome in `--app` mode) |
+| `webview/docs/` | User documentation |
 | `tests/test_webview.tg` | Automated tests |
 | `tests/run_tests.ps1` | Test runner |
 
