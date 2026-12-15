@@ -1,15 +1,15 @@
-# tigr-webview
+# tigr_webview
 
 Open a web page or your own HTML in an app window from Tigr. Windows only: the module starts Microsoft Edge or Google Chrome in `--app` mode. It does not embed a browser control inside your window, and there is no JavaScript bridge.
 
 ## Install
 
 ```
-daomai install tigr-webview
-daomai install tigr-win32
+daomai install tigr_webview
+daomai install tigr_win32
 ```
 
-`tigr-win32` is required. The v0.1.0 release metadata does not list it as a dependency, so install it explicitly.
+`tigr_win32` is required. The v0.1.0 release metadata does not list it as a dependency, so install it explicitly.
 
 ## Quick start
 

@@ -2,7 +2,7 @@
 
 ## Capabilities
 
-Distribution `tigr-webview` exposes `import webview`.
+Distribution `tigr_webview` exposes `import webview`.
 
 | Capability | Public API | Verified targets |
 | --- | --- | --- |
@@ -27,5 +27,5 @@ Distribution `tigr-webview` exposes `import webview`.
 
 ## Dependencies
 
-- `tigr-win32` — Win32 bindings used by `webview/_win.tg`
+- `tigr_win32` — Win32 bindings used by `webview/_win.tg`
   (`win32.errors`, `win32.text`, `win32.path`, `win32.file`, `win32.process`)

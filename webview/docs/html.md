@@ -26,7 +26,7 @@ main()
 
 ## Fragment
 
-A fragment is wrapped in a document with a UTF-8 `meta` tag and your `title` (or `tigr-webview` when the title is empty):
+A fragment is wrapped in a document with a UTF-8 `meta` tag and your `title` (or `tigr_webview` when the title is empty):
 
 ```tigr
 import webview

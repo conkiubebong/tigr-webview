@@ -1,4 +1,4 @@
-# tigr-webview documentation
+# tigr_webview documentation
 
 - [Windows and waiting](windows.md): open a URL, wait, close, and the full function list.
 - [HTML content](html.md): show your own HTML.
@@ -8,7 +8,7 @@
 
 Windows x64 with Microsoft Edge or Google Chrome. There is no backend for other platforms.
 
-The module needs `tigr-win32`.
+The module needs `tigr_win32`.
 
 ## Where the code is
 

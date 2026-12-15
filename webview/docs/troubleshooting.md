@@ -6,7 +6,7 @@ Neither Edge nor Chrome was found in the searched folders (see [Browser choice](
 
 ## The import of `win32` fails
 
-Install the dependency: `daomai install tigr-win32`.
+Install the dependency: `daomai install tigr_win32`.
 
 ## `webview_wait` returns at once when two programs use the module
 
