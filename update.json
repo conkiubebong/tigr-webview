@@ -1,6 +1,10 @@
 {
   "name": "tigr_webview",
   "description": "Embed a webview (WebView2 on Windows, WKWebView on macOS) into a native window from Tigr.",
+  "summary": "Open a web page or HTML in an app window by launching Edge or Chrome in --app mode; Windows only, no embedded browser control. Requires tigr_win32.",
+  "domain": "ui-desktop",
+  "use_when": "Use it to show a web-based UI window on Windows; it cannot embed a browser inside your own native window.",
+  "keywords": ["webview", "browser", "html", "app mode", "edge", "chrome", "webview2", "gui"],
   "latest": "v0.1.0",
   "versions": {
     "v0.1.0": {
