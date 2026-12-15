@@ -1,4 +1,4 @@
-"""Tests for tigr-webview.
+"""Tests for tigr_webview.
 
 Run through tests/run_tests.ps1.  Accepts --no-launch to skip tests that
 actually open a browser window (useful in headless CI environments).
@@ -110,8 +110,8 @@ def main() -> None:
     else:
         # Open a simple HTML page and close it immediately.
         h: int = webview.webview_create(0, webview.WebviewConfig(
-            html="<h1>tigr-webview test</h1><p>This window will close automatically.</p>",
-            width=640, height=480, title="tigr-webview test"))
+            html="<h1>tigr_webview test</h1><p>This window will close automatically.</p>",
+            width=640, height=480, title="tigr_webview test"))
         check(h != 0, "webview_create html returns valid handle")
         if h != 0:
             # Give the browser a moment to start, then close it.

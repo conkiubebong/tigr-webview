@@ -1,4 +1,4 @@
-"""tigr-webview: open a web-content window from Tigr.
+"""tigr_webview: open a web-content window from Tigr.
 
 The Windows backend spawns Microsoft Edge or Google Chrome in ``--app`` mode.
 Each call to ``webview_create`` produces an independent browser instance with

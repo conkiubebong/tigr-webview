@@ -1,9 +1,9 @@
-"""Windows backend for tigr-webview.
+"""Windows backend for tigr_webview.
 
 Spawns Microsoft Edge or Google Chrome in ``--app`` mode.  Each call to
 ``wv_open`` creates its own ``--user-data-dir`` so the browser always starts
 as a new instance and ``wv_wait`` reliably blocks until the user closes the
-window.  Requires ``tigr-win32``.
+window.  Requires ``tigr_win32``.
 
 Limitations
 -----------
@@ -99,7 +99,7 @@ def wv_write_temp_html(html: str, title: str) -> str:
     if not wv_is_full_html(html):
         t: str = title
         if t == "":
-            t = "tigr-webview"
+            t = "tigr_webview"
         content = ("<!DOCTYPE html><html><head>"
             + "<meta charset=\"utf-8\">"
             + "<title>" + t + "</title>"
@@ -143,7 +143,7 @@ def wv_open(url: str, html: str, width: int, height: int, title: str, devtools: 
         if not wv_is_full_html(html):
             t: str = title
             if t == "":
-                t = "tigr-webview"
+                t = "tigr_webview"
             content = ("<!DOCTYPE html><html><head>"
                 + "<meta charset=\"utf-8\">"
                 + "<title>" + t + "</title>"
